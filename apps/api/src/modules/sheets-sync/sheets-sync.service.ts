@@ -105,10 +105,42 @@ export class LiveGoogleSheetsTarget implements GoogleSheetsTarget {
   }
 }
 
+export class AppsScriptGoogleSheetsTarget implements GoogleSheetsTarget {
+  constructor(
+    private readonly webAppUrl: string,
+    private readonly secret: string
+  ) {}
+
+  async upsertRow(payload: SheetRowPayload): Promise<void> {
+    const res = await fetch(this.webAppUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: this.secret, payload }),
+      redirect: 'follow'
+    });
+    if (!res.ok) {
+      throw new Error(`Apps Script HTTP ${res.status}`);
+    }
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!data.ok) {
+      throw new Error(`Apps Script error: ${data.error ?? 'Unknown error'}`);
+    }
+  }
+}
+
 export const defaultMockSheetsTarget = new MockGoogleSheetsTarget();
 
 export function createGoogleSheetsTarget(): GoogleSheetsTarget {
   const env = getEnv();
+  if (env.GOOGLE_SHEETS_MODE === 'apps_script') {
+    if (!env.GOOGLE_APPS_SCRIPT_URL || !env.GOOGLE_APPS_SCRIPT_SECRET) {
+      throw new Error('GOOGLE_APPS_SCRIPT_URL and GOOGLE_APPS_SCRIPT_SECRET are required when GOOGLE_SHEETS_MODE=apps_script');
+    }
+    return new AppsScriptGoogleSheetsTarget(
+      env.GOOGLE_APPS_SCRIPT_URL,
+      env.GOOGLE_APPS_SCRIPT_SECRET
+    );
+  }
   if (env.GOOGLE_SHEETS_MODE === 'live') {
     if (
       !env.GOOGLE_SHEETS_SPREADSHEET_ID ||
