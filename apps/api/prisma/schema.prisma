@@ -1,0 +1,380 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  ADMIN
+  TRAINER
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  WITHDRAWN
+  PENDING_APPROVAL
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AttendanceSessionType {
+  MORNING
+  AFTERNOON
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+enum ExamAttemptType {
+  TEST
+  RETEST
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  SYNCED
+  FAILED
+}
+
+enum IssueStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum ImportJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  COMPLETED_WITH_EXCEPTIONS
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  fullName     String   @map("full_name")
+  role         UserRole
+  isActive     Boolean  @default(true) @map("is_active")
+  tokenVersion Int      @default(0) @map("token_version")
+  mfaEnabled   Boolean  @default(false) @map("mfa_enabled")
+  mfaSecret    String?  @map("mfa_secret")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model FlowdeskCollege {
+  id       String           @id
+  name     String
+  code     String?
+  syncedAt DateTime         @default(now()) @map("synced_at")
+  courses  FlowdeskCourse[]
+  batches  FlowdeskBatch[]
+
+  @@map("flowdesk_colleges")
+}
+
+model FlowdeskCourse {
+  id        String          @id
+  collegeId String          @map("college_id")
+  name      String
+  code      String?
+  syncedAt  DateTime        @default(now()) @map("synced_at")
+  college   FlowdeskCollege @relation(fields: [collegeId], references: [id])
+  batches   FlowdeskBatch[]
+
+  @@index([collegeId])
+  @@map("flowdesk_courses")
+}
+
+model FlowdeskBatch {
+  id            String              @id
+  collegeId     String              @map("college_id")
+  courseId      String              @map("course_id")
+  name          String
+  academicTerm  String?             @map("academic_term")
+  syncedAt      DateTime            @default(now()) @map("synced_at")
+  college       FlowdeskCollege     @relation(fields: [collegeId], references: [id])
+  course        FlowdeskCourse      @relation(fields: [courseId], references: [id])
+  parentMapping ParentBatchMapping?
+
+  @@index([collegeId])
+  @@index([courseId])
+  @@map("flowdesk_batches")
+}
+
+model FlowdeskSyncLog {
+  id            String    @id @default(uuid()) @db.Uuid
+  status        String
+  recordsSynced Int       @default(0) @map("records_synced")
+  errorMessage  String?   @map("error_message")
+  startedAt     DateTime  @default(now()) @map("started_at")
+  completedAt   DateTime? @map("completed_at")
+
+  @@map("flowdesk_sync_logs")
+}
+
+model MasterStudent {
+  id              String                     @id @default(uuid()) @db.Uuid
+  phoneNormalized String                     @unique @map("phone_normalized")
+  fullName        String                     @map("full_name")
+  email           String?
+  status          String                     @default("ACTIVE")
+  createdAt       DateTime                   @default(now()) @map("created_at")
+  updatedAt       DateTime                   @updatedAt @map("updated_at")
+  enrollments     StudentEnrollment[]
+  phoneHistory    MasterStudentPhoneHistory[]
+  attendance      AttendanceSession[]
+  examAttempts    FinalExamAttempt[]
+
+  @@map("master_students")
+}
+
+model MasterStudentPhoneHistory {
+  id        String        @id @default(uuid()) @db.Uuid
+  studentId String        @map("student_id") @db.Uuid
+  oldPhone  String        @map("old_phone")
+  newPhone  String        @map("new_phone")
+  changedBy String        @map("changed_by") @db.Uuid
+  reason    String
+  changedAt DateTime      @default(now()) @map("changed_at")
+  student   MasterStudent @relation(fields: [studentId], references: [id])
+
+  @@index([studentId])
+  @@map("master_student_phone_history")
+}
+
+model StudentEnrollment {
+  id                        String                     @id @default(uuid()) @db.Uuid
+  studentId                 String                     @map("student_id") @db.Uuid
+  flowdeskCollegeId         String                     @map("flowdesk_college_id")
+  flowdeskCourseId          String                     @map("flowdesk_course_id")
+  flowdeskBatchId           String                     @map("flowdesk_batch_id")
+  collegeRegistrationNumber String?                    @map("college_registration_number")
+  enrollmentDate            DateTime                   @default(now()) @map("enrollment_date")
+  status                    EnrollmentStatus           @default(ACTIVE)
+  createdAt                 DateTime                   @default(now()) @map("created_at")
+  updatedAt                 DateTime                   @updatedAt @map("updated_at")
+  student                   MasterStudent              @relation(fields: [studentId], references: [id])
+  statusHistory             EnrollmentStatusHistory[]
+  attendance                AttendanceSession[]
+  examAttempts              FinalExamAttempt[]
+
+  @@index([studentId])
+  @@index([flowdeskBatchId])
+  @@index([flowdeskCollegeId, flowdeskCourseId])
+  @@map("student_enrollments")
+}
+
+model EnrollmentStatusHistory {
+  id             String            @id @default(uuid()) @db.Uuid
+  enrollmentId   String            @map("enrollment_id") @db.Uuid
+  previousStatus EnrollmentStatus? @map("previous_status")
+  newStatus      EnrollmentStatus  @map("new_status")
+  changedBy      String            @map("changed_by") @db.Uuid
+  reason         String?
+  changedAt      DateTime          @default(now()) @map("changed_at")
+  enrollment     StudentEnrollment @relation(fields: [enrollmentId], references: [id])
+
+  @@index([enrollmentId])
+  @@map("enrollment_status_history")
+}
+
+model EnrollmentApprovalRequest {
+  id                        String         @id @default(uuid()) @db.Uuid
+  studentId                 String         @map("student_id") @db.Uuid
+  flowdeskCollegeId         String         @map("flowdesk_college_id")
+  flowdeskCourseId          String         @map("flowdesk_course_id")
+  flowdeskBatchId           String         @map("flowdesk_batch_id")
+  collegeRegistrationNumber String?        @map("college_registration_number")
+  reason                    String
+  status                    ApprovalStatus @default(PENDING)
+  requestedBy               String         @map("requested_by") @db.Uuid
+  reviewedBy                String?        @map("reviewed_by") @db.Uuid
+  reviewNotes               String?        @map("review_notes")
+  createdAt                 DateTime       @default(now()) @map("created_at")
+  reviewedAt                DateTime?      @map("reviewed_at")
+
+  @@index([status])
+  @@index([studentId])
+  @@map("enrollment_approval_requests")
+}
+
+model ParentTrainingBatch {
+  id          String               @id @default(uuid()) @db.Uuid
+  name        String               @unique
+  description String?
+  createdBy   String               @map("created_by") @db.Uuid
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+  mappings    ParentBatchMapping[]
+
+  @@map("parent_training_batches")
+}
+
+model ParentBatchMapping {
+  id              String              @id @default(uuid()) @db.Uuid
+  parentBatchId   String              @map("parent_batch_id") @db.Uuid
+  flowdeskBatchId String              @unique @map("flowdesk_batch_id")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  parentBatch     ParentTrainingBatch @relation(fields: [parentBatchId], references: [id], onDelete: Cascade)
+  flowdeskBatch   FlowdeskBatch       @relation(fields: [flowdeskBatchId], references: [id])
+
+  @@index([parentBatchId])
+  @@map("parent_batch_mappings")
+}
+
+model AttendanceSession {
+  id              String                @id @default(uuid()) @db.Uuid
+  studentId       String                @map("student_id") @db.Uuid
+  enrollmentId    String                @map("enrollment_id") @db.Uuid
+  parentBatchId   String?               @map("parent_batch_id") @db.Uuid
+  flowdeskBatchId String                @map("flowdesk_batch_id")
+  attendanceDate  DateTime              @map("attendance_date") @db.Date
+  sessionType     AttendanceSessionType @map("session_type")
+  status          AttendanceStatus
+  recordedBy      String                @map("recorded_by") @db.Uuid
+  updatedBy       String?               @map("updated_by") @db.Uuid
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  student         MasterStudent         @relation(fields: [studentId], references: [id])
+  enrollment      StudentEnrollment     @relation(fields: [enrollmentId], references: [id])
+  auditLogs       AttendanceAuditLog[]
+
+  @@unique([enrollmentId, attendanceDate, sessionType])
+  @@index([flowdeskBatchId, attendanceDate])
+  @@index([parentBatchId, attendanceDate])
+  @@map("attendance_sessions")
+}
+
+model AttendanceAuditLog {
+  id           String            @id @default(uuid()) @db.Uuid
+  attendanceId String            @map("attendance_id") @db.Uuid
+  oldStatus    AttendanceStatus  @map("old_status")
+  newStatus    AttendanceStatus  @map("new_status")
+  correctedBy  String            @map("corrected_by") @db.Uuid
+  reason       String
+  correctedAt  DateTime          @default(now()) @map("corrected_at")
+  attendance   AttendanceSession @relation(fields: [attendanceId], references: [id])
+
+  @@index([attendanceId])
+  @@map("attendance_audit_logs")
+}
+
+model FinalExamAttempt {
+  id              String                  @id @default(uuid()) @db.Uuid
+  studentId       String                  @map("student_id") @db.Uuid
+  enrollmentId    String                  @map("enrollment_id") @db.Uuid
+  parentBatchId   String?                 @map("parent_batch_id") @db.Uuid
+  flowdeskBatchId String                  @map("flowdesk_batch_id")
+  examName        String?                 @map("exam_name")
+  subjectName     String?                 @map("subject_name")
+  examDate        DateTime                @map("exam_date") @db.Date
+  proctor         String                  @default("KVJ Analytics")
+  attemptType     ExamAttemptType         @default(TEST) @map("attempt_type")
+  voucherId       String?                 @map("voucher_id")
+  marksObtained   Decimal                 @map("marks_obtained") @db.Decimal(8, 2)
+  maxMarks        Decimal?                @map("max_marks") @db.Decimal(8, 2)
+  remarks         String?
+  createdBy       String                  @map("created_by") @db.Uuid
+  updatedBy       String?                 @map("updated_by") @db.Uuid
+  createdAt       DateTime                @default(now()) @map("created_at")
+  updatedAt       DateTime                @updatedAt @map("updated_at")
+  student         MasterStudent           @relation(fields: [studentId], references: [id])
+  enrollment      StudentEnrollment       @relation(fields: [enrollmentId], references: [id])
+  outbox          GoogleSheetsSyncOutbox?
+
+  @@index([studentId, createdAt])
+  @@index([enrollmentId])
+  @@index([parentBatchId])
+  @@index([flowdeskBatchId])
+  @@map("final_exam_attempts")
+}
+
+model GoogleSheetsSyncOutbox {
+  id             String           @id @default(uuid()) @db.Uuid
+  examAttemptId  String           @unique @map("exam_attempt_id") @db.Uuid
+  stableRecordId String           @unique @map("stable_record_id")
+  payload        Json
+  status         OutboxStatus     @default(PENDING)
+  retryCount     Int              @default(0) @map("retry_count")
+  nextRetryAt    DateTime         @default(now()) @map("next_retry_at")
+  lastError      String?          @map("last_error")
+  syncedAt       DateTime?        @map("synced_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+  examAttempt    FinalExamAttempt @relation(fields: [examAttemptId], references: [id])
+
+  @@index([status, nextRetryAt])
+  @@map("google_sheets_sync_outbox")
+}
+
+model StudentNotFoundIssue {
+  id              String      @id @default(uuid()) @db.Uuid
+  parentBatchId   String?     @map("parent_batch_id") @db.Uuid
+  flowdeskBatchId String?     @map("flowdesk_batch_id")
+  reportedPhone   String      @map("reported_phone")
+  reportedBy      String      @map("reported_by") @db.Uuid
+  notes           String?
+  status          IssueStatus @default(OPEN)
+  resolvedBy      String?     @map("resolved_by") @db.Uuid
+  resolutionNotes String?     @map("resolution_notes")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  resolvedAt      DateTime?   @map("resolved_at")
+
+  @@index([status])
+  @@map("student_not_found_issues")
+}
+
+model BatchImportJob {
+  id                 String            @id @default(uuid()) @db.Uuid
+  flowdeskBatchId    String            @map("flowdesk_batch_id")
+  fileName           String            @map("file_name")
+  fileChecksum       String            @unique @map("file_checksum")
+  status             ImportJobStatus   @default(PENDING)
+  totalRows          Int               @default(0) @map("total_rows")
+  createdStudents    Int               @default(0) @map("created_students")
+  reusedStudents     Int               @default(0) @map("reused_students")
+  createdEnrollments Int               @default(0) @map("created_enrollments")
+  failedRows         Int               @default(0) @map("failed_rows")
+  uploadedBy         String            @map("uploaded_by") @db.Uuid
+  createdAt          DateTime          @default(now()) @map("created_at")
+  completedAt        DateTime?         @map("completed_at")
+  items              BatchImportItem[]
+
+  @@index([flowdeskBatchId])
+  @@map("batch_import_jobs")
+}
+
+model BatchImportItem {
+  id               String         @id @default(uuid()) @db.Uuid
+  importJobId      String         @map("import_job_id") @db.Uuid
+  rowNumber        Int            @map("row_number")
+  rawPhone         String         @map("raw_phone")
+  normalizedPhone  String?        @map("normalized_phone")
+  rawName          String         @map("raw_name")
+  resolutionStatus String         @map("resolution_status")
+  matchedStudentId String?        @map("matched_student_id") @db.Uuid
+  enrollmentId     String?        @map("enrollment_id") @db.Uuid
+  message          String?
+  importJob        BatchImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+
+  @@index([importJobId])
+  @@map("batch_import_items")
+}

@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: mos-tracker-api-staging
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: CORS_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: WORKER_CRON_SECRET
+        sync: false
+      - key: FLOWDESK_MODE
+        value: mock
+      - key: GOOGLE_SHEETS_MODE
+        value: mock

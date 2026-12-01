@@ -1,0 +1,60 @@
+name: MOS Tracker CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+jobs:
+  api-verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: mos_test
+          POSTGRES_PASSWORD: mos_test_password
+          POSTGRES_DB: mos_tracker_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - run: npm ci
+      - run: npm --workspace=apps/api run prisma:generate
+      - run: npm --workspace=apps/api run prisma:migrate:deploy
+        env:
+          DATABASE_URL: postgresql://mos_test:mos_test_password@localhost:5432/mos_tracker_test?schema=public
+      - run: npm --workspace=apps/api run typecheck
+      - run: npm --workspace=apps/api run lint
+      - run: npm --workspace=apps/api test
+        env:
+          DATABASE_URL: postgresql://mos_test:mos_test_password@localhost:5432/mos_tracker_test?schema=public
+          JWT_SECRET: ci_test_jwt_secret_minimum_32_characters_long
+          FLOWDESK_MODE: mock
+          GOOGLE_SHEETS_MODE: mock
+      - run: npm --workspace=apps/api run build
+
+  web-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - run: npm ci
+      - run: npm --workspace=apps/web run typecheck
+      - run: npm --workspace=apps/web run lint
+      - run: npm --workspace=apps/web run build
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:4000/api/v1

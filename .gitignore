@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Builds
+dist/
+.next/
+out/
+build/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+service-account*.json
+
+# Local PostgreSQL test data & logs
+.pgdata/
+*.log
+coverage/
+.DS_Store
+test-results/
+playwright-report/
