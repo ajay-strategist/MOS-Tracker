@@ -10,6 +10,23 @@ export interface AuthUser {
   role: UserRole;
 }
 
+const TOKEN_STORAGE_KEY = 'mos_bearer_token';
+
+export function setSessionToken(token: string | undefined): void {
+  if (typeof window === 'undefined' || !token) return;
+  window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+}
+
+export function clearSessionToken(): void {
+  if (typeof window === 'undefined') return;
+  window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+function getSessionToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
 function getCookie(name: string): string | null {
   if (typeof document === 'undefined') return null;
   const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
@@ -25,6 +42,11 @@ export async function apiFetch<T>(
     headers.set('Content-Type', 'application/json');
   }
 
+  const bearer = getSessionToken();
+  if (bearer && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${bearer}`);
+  }
+
   const method = (options.method ?? 'GET').toUpperCase();
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
     const csrf = getCookie('mos_csrf');
@@ -38,6 +60,10 @@ export async function apiFetch<T>(
     headers,
     credentials: 'include'
   });
+
+  if (res.status === 401 && path !== '/auth/login') {
+    clearSessionToken();
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

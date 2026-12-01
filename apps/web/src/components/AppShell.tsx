@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { apiFetch, AuthUser } from '@/lib/api';
+import { apiFetch, AuthUser, clearSessionToken } from '@/lib/api';
 
 interface AppShellProps {
   children: (user: AuthUser) => React.ReactNode;
@@ -24,6 +24,7 @@ export function AppShell({ children }: AppShellProps) {
 
   async function handleLogout() {
     await apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    clearSessionToken();
     router.replace('/login');
   }
 

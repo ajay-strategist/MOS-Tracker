@@ -72,8 +72,46 @@ export class HttpFlowdeskClient implements FlowdeskClient {
   }
 }
 
+export class SupabasePublicFlowdeskClient implements FlowdeskClient {
+  async fetchMasterData(): Promise<FlowdeskSnapshot> {
+    const colleges = await prisma.$queryRaw<Array<{ id: string; name: string; code: string | null }>>`
+      SELECT id::text, name, code FROM public.flwdsk_colleges WHERE deleted_at IS NULL
+    `;
+    const courses = await prisma.$queryRaw<
+      Array<{ id: string; collegeId: string; name: string; code: string | null }>
+    >`
+      SELECT
+        c.id::text,
+        COALESCE(
+          (SELECT b.college_id::text FROM public.flwdsk_batches b WHERE b.course_id = c.id AND b.college_id IS NOT NULL AND b.deleted_at IS NULL LIMIT 1),
+          (SELECT col.id::text FROM public.flwdsk_colleges col WHERE col.deleted_at IS NULL LIMIT 1)
+        ) AS "collegeId",
+        c.title AS name,
+        c.code
+      FROM public.flwdsk_courses c
+      WHERE c.deleted_at IS NULL
+    `;
+    const batches = await prisma.$queryRaw<
+      Array<{ id: string; collegeId: string; courseId: string; name: string; academicTerm: string | null }>
+    >`
+      SELECT
+        id::text,
+        college_id::text AS "collegeId",
+        course_id::text AS "courseId",
+        COALESCE(NULLIF(trim(training_name), ''), code) AS name,
+        academic_year AS "academicTerm"
+      FROM public.flwdsk_batches
+      WHERE deleted_at IS NULL AND college_id IS NOT NULL AND course_id IS NOT NULL
+    `;
+    return { colleges, courses, batches };
+  }
+}
+
 export function createFlowdeskClient(): FlowdeskClient {
   const env = getEnv();
+  if (env.FLOWDESK_MODE === 'supabase_public') {
+    return new SupabasePublicFlowdeskClient();
+  }
   if (env.FLOWDESK_MODE === 'http') {
     if (!env.FLOWDESK_API_BASE_URL || !env.FLOWDESK_API_KEY) {
       throw new Error('FLOWDESK_API_BASE_URL and FLOWDESK_API_KEY are required when FLOWDESK_MODE=http');

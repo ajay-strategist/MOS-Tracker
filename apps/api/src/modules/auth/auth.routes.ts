@@ -45,16 +45,18 @@ function issueSessionCookies(
   const token = signSessionToken(user);
   const csrfToken = generateCsrfToken();
 
+  const sameSiteMode = env.COOKIE_SECURE ? ('none' as const) : ('lax' as const);
+
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: sameSiteMode,
     secure: env.COOKIE_SECURE,
     maxAge: 8 * 60 * 60 * 1000
   });
 
   res.cookie(CSRF_COOKIE_NAME, csrfToken, {
     httpOnly: false,
-    sameSite: 'lax',
+    sameSite: sameSiteMode,
     secure: env.COOKIE_SECURE,
     maxAge: 8 * 60 * 60 * 1000
   });

@@ -14,7 +14,7 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === 'true'),
-  FLOWDESK_MODE: z.enum(['mock', 'http']).default('mock'),
+  FLOWDESK_MODE: z.enum(['mock', 'http', 'supabase_public']).default('mock'),
   FLOWDESK_API_BASE_URL: z.string().optional(),
   FLOWDESK_API_KEY: z.string().optional(),
   GOOGLE_SHEETS_MODE: z.enum(['mock', 'live']).default('mock'),

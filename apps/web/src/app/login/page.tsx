@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, setSessionToken } from '@/lib/api';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -19,15 +19,16 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       if (mfaChallengeToken) {
-        await apiFetch('/auth/mfa/verify', {
+        const mfaRes = await apiFetch<{ token?: string }>('/auth/mfa/verify', {
           method: 'POST',
           body: JSON.stringify({ mfaChallengeToken, code: mfaCode })
         });
+        setSessionToken(mfaRes.token);
         router.replace('/');
         return;
       }
 
-      const res = await apiFetch<{ mfaRequired?: boolean; mfaChallengeToken?: string }>(
+      const res = await apiFetch<{ mfaRequired?: boolean; mfaChallengeToken?: string; token?: string }>(
         '/auth/login',
         {
           method: 'POST',
@@ -38,6 +39,7 @@ export default function LoginPage() {
       if (res.mfaRequired && res.mfaChallengeToken) {
         setMfaChallengeToken(res.mfaChallengeToken);
       } else {
+        setSessionToken(res.token);
         router.replace('/');
       }
     } catch (err) {
