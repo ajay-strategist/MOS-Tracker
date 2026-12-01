@@ -34,12 +34,15 @@ jobs:
       - run: npm --workspace=apps/api run prisma:migrate:deploy
         env:
           DATABASE_URL: postgresql://mos_test:mos_test_password@localhost:5432/mos_tracker_test?schema=public
+          DIRECT_URL: postgresql://mos_test:mos_test_password@localhost:5432/mos_tracker_test?schema=public
       - run: npm --workspace=apps/api run typecheck
       - run: npm --workspace=apps/api run lint
       - run: npm --workspace=apps/api test
         env:
           DATABASE_URL: postgresql://mos_test:mos_test_password@localhost:5432/mos_tracker_test?schema=public
+          DIRECT_URL: postgresql://mos_test:mos_test_password@localhost:5432/mos_tracker_test?schema=public
           JWT_SECRET: ci_test_jwt_secret_minimum_32_characters_long
+          WORKER_CRON_SECRET: ci_test_worker_cron_secret_16chars
           FLOWDESK_MODE: mock
           GOOGLE_SHEETS_MODE: mock
       - run: npm --workspace=apps/api run build

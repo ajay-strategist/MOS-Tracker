@@ -9,10 +9,16 @@ on:
 jobs:
   worker-tick:
     runs-on: ubuntu-latest
-    if: ${{ secrets.STAGING_API_URL != '' && secrets.WORKER_CRON_SECRET != '' }}
     steps:
       - name: Trigger MOS Tracker Staging Worker Tick
+        env:
+          STAGING_API_URL: ${{ secrets.STAGING_API_URL }}
+          WORKER_CRON_SECRET: ${{ secrets.WORKER_CRON_SECRET }}
         run: |
+          if [ -z "$STAGING_API_URL" ] || [ -z "$WORKER_CRON_SECRET" ]; then
+            echo "STAGING_API_URL or WORKER_CRON_SECRET not configured; skipping."
+            exit 0
+          fi
           curl --fail --silent --show-error --max-time 90 \
-            -X POST "${{ secrets.STAGING_API_URL }}/api/v1/internal/worker/tick" \
-            -H "X-Worker-Secret: ${{ secrets.WORKER_CRON_SECRET }}"
+            -X POST "${STAGING_API_URL}/api/v1/internal/worker/tick" \
+            -H "X-Worker-Secret: ${WORKER_CRON_SECRET}"
